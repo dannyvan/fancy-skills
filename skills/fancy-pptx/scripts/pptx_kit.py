@@ -518,11 +518,15 @@ def move_slide(prs: Presentation, from_index: int, to_index: int) -> None:
 
 
 def render_preview_pngs(builders, out_dir, slide_w=13.333, slide_h=7.5, size=1600):
-    """将每页单独拆出并用 qlmanage 渲染为 PNG，绕过 macOS soffice 中文缺失问题。"""
+    """逐页拆出并渲染为 PNG 预览：macOS 优先使用 qlmanage，其他平台回退至 LibreOffice + PyMuPDF。"""
+    import shutil
     os.makedirs(out_dir, exist_ok=True)
     tmp_dir = os.path.join(out_dir, "_tmp_single")
     os.makedirs(tmp_dir, exist_ok=True)
+    has_ql = shutil.which("qlmanage") is not None
+    has_soffice = shutil.which("soffice") is not None
     rendered = []
+
     for i, builder in enumerate(builders, 1):
         prs = Presentation()
         prs.slide_width = Inches(slide_w)
@@ -530,12 +534,24 @@ def render_preview_pngs(builders, out_dir, slide_w=13.333, slide_h=7.5, size=160
         builder(prs)
         tmp_pptx = os.path.join(tmp_dir, f"slide_{i:02d}.pptx")
         prs.save(tmp_pptx)
-        subprocess.run(
-            ["qlmanage", "-t", "-s", str(size), "-o", out_dir, tmp_pptx],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        src_png = os.path.join(out_dir, f"slide_{i:02d}.pptx.png")
         dst_png = os.path.join(out_dir, f"slide_{i:02d}.png")
-        os.replace(src_png, dst_png)
+
+        if has_ql:
+            subprocess.run(
+                ["qlmanage", "-t", "-s", str(size), "-o", out_dir, tmp_pptx],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            os.replace(os.path.join(out_dir, f"slide_{i:02d}.pptx.png"), dst_png)
+        elif has_soffice:
+            subprocess.run(
+                ["soffice", "--headless", "--convert-to", "pdf", "--outdir", tmp_dir, tmp_pptx],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            import fitz  # PyMuPDF
+            doc = fitz.open(os.path.join(tmp_dir, f"slide_{i:02d}.pdf"))
+            doc[0].get_pixmap(dpi=150).save(dst_png)
+        else:
+            raise RuntimeError("未检测到 qlmanage (macOS) 或 soffice (LibreOffice)，无法渲染预览图")
+
         rendered.append(dst_png)
     return rendered
