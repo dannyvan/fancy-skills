@@ -8,7 +8,9 @@
 import math
 import re
 import sys
+import zipfile
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.oxml.ns import qn
 
 PLACEHOLDER_PATTERNS = [
@@ -28,6 +30,11 @@ def check_deck(pptx_path: str) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
 
+    with zipfile.ZipFile(pptx_path, "r") as zf:
+        names = zf.namelist()
+        if len(names) != len(set(names)):
+            warnings.append("PPTX 压缩包内存在重复的 XML 部件名（Duplicate name），可能导致 PowerPoint 打开提示修复")
+
     for s_idx, slide in enumerate(prs.slides, 1):
         text_boxes: list[tuple[str, float, float, float, float]] = []
         for sh_idx, shape in enumerate(slide.shapes, 1):
@@ -39,6 +46,20 @@ def check_deck(pptx_path: str) -> tuple[list[str], list[str]]:
                 warnings.append(
                     f"Slide {s_idx} Shape#{sh_idx} ({shape.name}): 位置越界 "
                     f"[{x:.2f}, {y:.2f}, {x+w:.2f}, {y+h:.2f}] > ({sw:.2f}x{sh:.2f})"
+                )
+
+            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE and (w * h) < 5.5 and w < 3.4 and h < 2.2:
+                warnings.append(
+                    f"Slide {s_idx} Shape#{sh_idx} ({shape.name}): 图片尺寸过小 ({w:.2f}x{h:.2f} in)，"
+                    f"若为界面截图可能导致文字无法辨识，建议裁剪局部特写或放大"
+                )
+
+            if shape.has_chart:
+                _check_chart_units(shape.chart, s_idx, shape.name, warnings)
+
+            if shape.is_placeholder and shape.has_text_frame and not shape.text_frame.text.strip():
+                errors.append(
+                    f"Slide {s_idx} Shape#{sh_idx} ({shape.name}): 存在未填充且未移除的空占位符，PowerPoint 打开将显示“单击此处编辑母版”"
                 )
 
             if shape.has_text_frame:
@@ -54,6 +75,30 @@ def check_deck(pptx_path: str) -> tuple[list[str], list[str]]:
         _check_text_overlaps(text_boxes, s_idx, warnings)
 
     return errors, warnings
+
+
+def _check_chart_units(chart, s_idx: int, label: str, warnings: list[str]) -> None:
+    """检查图表分类标签是否混用多种不同量纲单位。"""
+    unit_groups = {
+        "数量": ("张", "个", "条", "项", "次"),
+        "时间": ("小时", "人时", "人天", "天", "周", "分钟"),
+        "金额": ("元", "万元", "千元", "亿元"),
+        "比例": ("%", "％"),
+    }
+    try:
+        cats = [str(c.label) for p in chart.plots for c in p.categories]
+    except Exception:
+        return
+    found_groups = set()
+    for cat in cats:
+        for grp, kws in unit_groups.items():
+            if any(k in cat for k in kws):
+                found_groups.add(grp)
+    if len(found_groups) >= 2:
+        warnings.append(
+            f"Slide {s_idx} {label}: 图表分类混用多种量纲 ({'/'.join(sorted(found_groups))})，"
+            f"建议统一归一化为百分比或拆分为独立图表"
+        )
 
 
 def _check_text_overlaps(boxes: list[tuple[str, float, float, float, float]], s_idx: int, warnings: list[str]) -> None:
