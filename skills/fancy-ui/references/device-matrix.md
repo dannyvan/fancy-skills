@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | 常规手机竖屏 | `(max-width: 600px) and (orientation: portrait)` | 底部单手导航、手机紧凑卡片与全宽底部弹层；与超矮横屏严格互斥 |
 | 外屏短竖屏紧凑层 | `(max-width: 600px) and (orientation: portrait) and (max-height: 660px), (max-width: 600px) and (orientation: portrait) and (min-aspect-ratio: 62/100)` | 收薄底栏、压缩顶部视觉区与顶栏高度；不影响常规细长竖屏（高 `> 660px` 且宽高比 `< 0.60`） |
-| 超矮横屏 | `(orientation: landscape) and (max-height: 440px)` | 底栏改左侧 `52–56px` 竖轨、顶栏压薄或取消吸顶、弹窗切全屏滚动 |
+| 超矮横屏 | `(orientation: landscape) and (max-height: 440px) and (min-width: 560px)` | 底栏改左侧 `52–56px` 竖轨、顶栏压薄或取消吸顶、弹窗切全屏滚动；`min-width: 560px` 防止开启 `interactive-widget=resizes-content` 后竖屏弹起软键盘压矮高度误触横屏跳版 |
 | 中屏与折叠内屏 | `(min-width: 601px) and (max-width: 1023px) and (min-height: 441px)` | 左侧 `68–72px` 带短标签图标轨，释放纵向视野 |
 | 触屏桌面侧栏保护 | `(min-width: 1024px) and (hover: none), (min-width: 1024px) and (pointer: coarse)` | 侧栏收起态保留可见文字短标签且按钮热区 `>= 44px` |
 | 超宽屏约束 | `(min-width: 1800px)` | 正文与工具栏内容区统一 `max-width: 1760px; margin-inline: auto` |

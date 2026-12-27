@@ -46,11 +46,12 @@
 不要优先采用 `body { position: fixed; top: -scrollY }`（会令 `window.scrollY` 归零，破坏路由滚动记忆并引发吸顶顶栏与锚定气泡跳动），改用**引用计数锁 + 非被动触摸/滚轮边界守卫 + CSS 双保险**：
 
 1. **统一单一入口与多层引用计数**：全站所有模态弹窗（含原生 `<dialog>`、全屏预览、打印预览、抽屉与**平板/桌面模态气泡**）一律接入同一滚动锁入口（例如 React 项目用共享 `useScrollLock` 钩子，原生/其他框架用共享模块）；严禁零散弹窗手写 `body.style.overflow = 'hidden'` 或遗漏锁滚动。
-2. **最顶层模态层判定**：多层嵌套弹窗打开时，按 Top Layer（`dialog:modal`）→ `z-index` → DOM 顺序找出当前最顶层可见且非 `inert` 的模态节点。
+2. **最顶层模态层判定与防死锁**：多层嵌套弹窗打开时，按 Top Layer（`dialog:modal`）→ `z-index` → DOM 顺序找出当前最顶层可见且祖先链无 `display: none`/`inert` 的模态节点。移动抽屉等条件弹层跨越响应式断点被隐藏时必须自动关闭并释放锁；若守卫找不到任何可见模态层，严禁拦截全局滚动以免全站死锁。
 3. **非被动捕获阶段守卫**（`capture: true, passive: false`）：
    - 放行多指手势（`touches.length > 1`）、`wheel` 缩放（`ctrlKey`）以及滑块控件（`input[type="range"]`）。
-   - 对单指 `touchmove` 与 `wheel`，从事件目标向上遍历至顶层模态节点，仅当命中**允许滚动的真实溢出容器**（`overflow` 为 `auto`/`scroll`/`overlay` 且对应轴 `scrollSize > clientSize + 1`），并且**在当前滑动方向上尚未触达顶/底边界**时放行；其余情况一律 `event.preventDefault()`。
-4. **CSS 辅助防线**：
+   - 对单指 `touchmove`（核对同一 `touch.identifier` 并为首帧设 `2–3px` 小位移死区防肉垫微抖动取消原生滚动）与 `wheel`，严格按主滚动轴判定：仅当命中**允许滚动的真实溢出容器**且在主轴方向尚未触达顶/底边界时放行（不因 1px 副轴偏移放行主轴越界），其余情况一律 `event.preventDefault()`。
+4. **CSS 辅助防线（保留双指缩放）**：
    - 锁定态通过统一标记（如 `html[data-scroll-locked]`、`body[data-scroll-locked]` 与 `html:has(dialog:modal)`）设置 `overflow: hidden !important; overscroll-behavior: none;`；同时给 `html` 保留 `scrollbar-gutter: stable` 防止锁滚动引起桌面横向抖动。
-   - 所有弹窗遮罩层一律带 `touch-action: none; overscroll-behavior: contain;`。
-   - 弹窗内所有后代滚动容器使用后代选择器（而非脆弱的直接子选择器 `>`）统一设置 `overscroll-behavior-y: contain;`；非滚动的标题栏、页脚与 `dialog::backdrop` 设置 `touch-action: none;`。
+   - **严禁把 `touch-action: none` 挂在包裹弹窗内容的外层父容器上**（Pointer Events 沿祖先链求交集会直接封死原件/图片双指缩放）；必须只挂在独立兄弟遮罩节点上，外层容器仅设 `overscroll-behavior: contain`。
+   - 弹窗内所有后代滚动容器使用后代选择器（而非脆弱的直接子选择器 `>`）统一设置 `overscroll-behavior-y: contain; touch-action: pan-x pan-y pinch-zoom;`；非滚动的标题栏、页脚与 `dialog::backdrop` 设置 `touch-action: none;`。
+   - 底部安全区由弹层外壳统一负责，下游子组件禁止重复叠加 `env(safe-area-inset-bottom)`；大屏断点改写 `padding` 时保留 `var(--safe-*)` 计算，禁止用固定 `padding` 覆盖横屏安全区。
