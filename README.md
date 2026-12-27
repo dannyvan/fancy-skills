@@ -33,7 +33,9 @@ cd fancy-skills
 - `~/.gemini/config/skills/`
 - `~/.claude/skills/`
 
-**运行依赖**：脚本通过 `uv run --with python-pptx --with pillow` 按需运行，无需手动维护虚拟环境；逐页渲染预览在 macOS 下使用系统自带 `qlmanage`。
+**运行依赖**：
+- `fancy-pptx`：脚本通过 `uv run --with python-pptx --with pillow` 按需运行，无需手动维护虚拟环境；逐页渲染预览在 macOS 下使用系统自带 `qlmanage`。
+- `fancy-ui`：巡检脚本需 Node.js 18+ 且目标项目或环境中已安装 `playwright`（或 `@playwright/test` / `playwright-core`）；无浏览器依赖时仍可按内置参考清单执行源码审查。
 
 ## 目录结构
 
